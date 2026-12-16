@@ -14,6 +14,10 @@
   ];
 
   const $ = (s, el = document) => el.querySelector(s);
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } },
@@ -321,22 +325,51 @@
     catch (e) { toast("공유를 지원하지 않는 브라우저예요"); }
   }
 
-  function addCalendar(f) {
+  function icsText(f) {
     const end = new Date(f._e); end.setDate(end.getDate() + 1);
     const escIcs = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
-    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//tteonayo//KO", "BEGIN:VEVENT",
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//tteonayo//KO", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
       `UID:${f.id}@tteonayo`, `DTSTAMP:${ymd(new Date())}T000000Z`,
       `DTSTART;VALUE=DATE:${ymd(f._s)}`, `DTEND;VALUE=DATE:${ymd(end)}`,
       `SUMMARY:${escIcs(f.title)}`, `LOCATION:${escIcs(f.place || f.addr)}`,
       `DESCRIPTION:${escIcs("떠나요 오늘!에서 찾은 축제")}`,
       "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", `DESCRIPTION:${escIcs(f.title + " 내일 시작해요!")}`, "END:VALARM",
       "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  }
+  function googleCalUrl(f) {
+    const end = new Date(f._e); end.setDate(end.getDate() + 1);
+    return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+      "&text=" + encodeURIComponent(f.title) +
+      "&dates=" + ymd(f._s) + "/" + ymd(end) +
+      "&location=" + encodeURIComponent(f.place || f.addr || "") +
+      "&details=" + encodeURIComponent("떠나요 오늘!에서 찾은 축제");
+  }
+  /** 아이폰: 기본 캘린더에 바로 추가 / 그 외: 파일로 받아 캘린더로 열기 */
+  function appleCal(f) {
+    const ics = icsText(f);
+    if (isIOS) {
+      // Safari가 '캘린더에 추가' 화면을 바로 띄워 줌
+      location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+      return;
+    }
     const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `${f.title.replace(/[\\/:*?"<>|]/g, "")}.ics`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast("캘린더 파일을 열면 일정에 추가돼요 (하루 전 알림 포함)");
+    toast("받은 파일을 열면 캘린더에 추가돼요");
+  }
+  function addCalendar(f) {
+    const body = openSheet(`
+      <div class="how"><h3>📅 어느 캘린더에 넣을까요?</h3>
+      <p>${esc(f.title)} · ${mdKo(f._s)} ~ ${mdKo(f._e)}<br>하루 전 알림도 같이 넣어 드려요.</p></div>
+      <div class="btns" style="padding-bottom:8px">
+        <button class="btn primary wide" id="calApple">${isIOS ? "🍎 아이폰 캘린더" : "📁 캘린더 파일(.ics) 받기"}</button>
+        <a class="btn wide" id="calGoogle" href="${googleCalUrl(f)}" target="_blank" rel="noopener">🗓️ 구글 캘린더</a>
+      </div>
+      <button class="how-close" data-close>닫기</button>`, true);
+    $("#calApple", body).onclick = () => { closeSheet(); setTimeout(() => appleCal(f), 60); };
+    $("#calGoogle", body).addEventListener("click", () => setTimeout(closeSheet, 300));
   }
 
   // ---------- 지역 선택 (앱과 같은 모양) ----------
@@ -389,9 +422,6 @@
   }
 
   // ---------- 홈 화면에 추가 안내 ----------
-  const ua = navigator.userAgent;
-  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isAndroid = /Android/.test(ua);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   let deferredPrompt = null;
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; });

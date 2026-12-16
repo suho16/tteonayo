@@ -1,5 +1,5 @@
 /* 오프라인에서도 열리도록 화면 파일을 저장. 축제 데이터는 항상 새로 받고 실패하면 저장본 사용 */
-const CACHE = "tteonayo-v1";
+const CACHE = "tteonayo-v2";
 const SHELL = ["./", "index.html", "style.css", "app.js", "places.json", "manifest.webmanifest",
   "logo.png", "icon-192.png", "header_spring.jpg", "header_summer.jpg", "header_fall.jpg", "header_winter.jpg"];
 
